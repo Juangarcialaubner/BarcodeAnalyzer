@@ -3,10 +3,60 @@
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical">
 
-    <androidx.camera.view.PreviewView
-        android:id="@+id/preview"
+    <ImageView
+        android:id="@+id/logo"
+        android:layout_width="match_parent" android:layout_height="64dp"
+        android:background="#FFFFFF" android:padding="8dp"
+        android:adjustViewBounds="true" android:scaleType="fitCenter"
+        android:src="@drawable/logo_header"
+        android:contentDescription="LAUBNER ID Solutions" />
+
+    <RadioGroup
+        android:id="@+id/modeGroup"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:padding="8dp">
+        <RadioButton android:id="@+id/modeCamera"
+            android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:text="📷 Kamera" android:textSize="16sp" />
+        <RadioButton android:id="@+id/modeEngine"
+            android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:text="🔦 Scan-Engine" android:textSize="16sp" />
+    </RadioGroup>
+
+    <FrameLayout
         android:layout_width="match_parent" android:layout_height="0dp"
-        android:layout_weight="1" />
+        android:layout_weight="1">
+
+        <androidx.camera.view.PreviewView
+            android:id="@+id/preview"
+            android:layout_width="match_parent" android:layout_height="match_parent" />
+
+        <LinearLayout
+            android:id="@+id/enginePanel"
+            android:layout_width="match_parent" android:layout_height="match_parent"
+            android:orientation="vertical" android:padding="16dp"
+            android:visibility="gone">
+
+            <Button android:id="@+id/btnScan"
+                android:layout_width="match_parent" android:layout_height="72dp"
+                android:text="Scannen" android:textSize="20sp" />
+
+            <Button android:id="@+id/btnInverse"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="Invertierung prüfen (Zebra, 1D)" />
+
+            <TextView android:id="@+id/engineStatus"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:paddingTop="12dp" android:textSize="14sp" />
+
+            <!-- Empfängt Scans im Tastatur-Modus (alle anderen Geräte) -->
+            <EditText android:id="@+id/wedgeInput"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:hint="Tastatur-Modus: hier landet der Scan"
+                android:inputType="text" android:imeOptions="actionDone"
+                android:singleLine="true" />
+        </LinearLayout>
+    </FrameLayout>
 
     <ScrollView
         android:layout_width="match_parent" android:layout_height="0dp"
@@ -15,10 +65,11 @@
             android:id="@+id/result"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:padding="16dp" android:textSize="16sp" android:textIsSelectable="true"
-            android:text="Halte die Kamera auf einen Barcode …" />
+            android:text="Bereit." />
     </ScrollView>
 
     <LinearLayout
+        android:id="@+id/cameraButtons"
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:padding="8dp">
         <Button android:id="@+id/btnPause" android:layout_width="0dp"

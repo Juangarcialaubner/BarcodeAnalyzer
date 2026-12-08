@@ -6,9 +6,14 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
+import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
+import android.view.View
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
+import android.widget.EditText
+import android.widget.RadioGroup
 import android.widget.TextView
-import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.core.CameraSelector
@@ -28,15 +33,27 @@ class MainActivity : AppCompatActivity() {
     private lateinit var previewView: PreviewView
     private lateinit var resultView: TextView
     private lateinit var btnPause: Button
+    private lateinit var enginePanel: View
+    private lateinit var cameraButtons: View
+    private lateinit var engineStatus: TextView
+    private lateinit var wedgeInput: EditText
     private lateinit var executor: ExecutorService
+    private lateinit var engine: ScanEngine
+
+    private var cameraProvider: ProcessCameraProvider? = null
+    private var useCamera = true
+    private var resumed = false
+    private var askedPermission = false
 
     @Volatile private var paused = false
     private var lastText: String? = null
 
+    private val prefs by lazy { getSharedPreferences("settings", MODE_PRIVATE) }
+
     private val cameraPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) startCamera()
-            else resultView.text = "Keine Kamera-Berechtigung. Du kannst aber Bilder analysieren."
+            else resultView.text = "Keine Kamera-Berechtigung. Nutze die Scan-Engine oder »Bild analysieren«."
         }
 
     private val pickImage =
@@ -50,7 +67,15 @@ class MainActivity : AppCompatActivity() {
         previewView = findViewById(R.id.preview)
         resultView = findViewById(R.id.result)
         btnPause = findViewById(R.id.btnPause)
+        enginePanel = findViewById(R.id.enginePanel)
+        cameraButtons = findViewById(R.id.cameraButtons)
+        engineStatus = findViewById(R.id.engineStatus)
+        wedgeInput = findViewById(R.id.wedgeInput)
         executor = Executors.newSingleThreadExecutor()
+
+        engine = ScanEngine(this,
+            onScan = { s -> runOnUiThread { showEngineScan(s) } },
+            onStatus = { msg -> runOnUiThread { engineStatus.text = msg } })
 
         btnPause.setOnClickListener {
             paused = !paused
@@ -61,16 +86,108 @@ class MainActivity : AppCompatActivity() {
             btnPause.text = "Weiter"
             pickImage.launch("image/*")
         }
+        findViewById<Button>(R.id.btnScan).setOnClickListener { engine.trigger() }
+        findViewById<Button>(R.id.btnInverse).setOnClickListener { engine.startInverseCheck() }
 
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
-            == PackageManager.PERMISSION_GRANTED
-        ) startCamera() else cameraPermission.launch(Manifest.permission.CAMERA)
+        // Tastatur-Modus: Scan endet mit Enter
+        wedgeInput.setOnEditorActionListener { v, actionId, event ->
+            val enter = actionId == EditorInfo.IME_ACTION_DONE ||
+                (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER &&
+                    event.action == KeyEvent.ACTION_DOWN)
+            if (enter) {
+                handleWedge(v.text.toString())
+                v.text = ""
+                true
+            } else false
+        }
+
+        val group = findViewById<RadioGroup>(R.id.modeGroup)
+        useCamera = prefs.getBoolean("camera", true)
+        group.check(if (useCamera) R.id.modeCamera else R.id.modeEngine)
+        group.setOnCheckedChangeListener { _, id ->
+            useCamera = id == R.id.modeCamera
+            prefs.edit().putBoolean("camera", useCamera).apply()
+            applyMode()
+        }
     }
+
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        applyMode()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        resumed = false
+        engine.stop()
+    }
+
+    private fun applyMode() {
+        if (!resumed) return
+        lastText = null
+        if (useCamera) {
+            engine.stop()
+            enginePanel.visibility = View.GONE
+            previewView.visibility = View.VISIBLE
+            cameraButtons.visibility = View.VISIBLE
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+                == PackageManager.PERMISSION_GRANTED
+            ) startCamera() else if (!askedPermission) {
+                askedPermission = true
+                cameraPermission.launch(Manifest.permission.CAMERA)
+            }
+            resultView.text = "Halte die Kamera auf einen Barcode …"
+        } else {
+            cameraProvider?.unbindAll()
+            previewView.visibility = View.GONE
+            cameraButtons.visibility = View.GONE
+            enginePanel.visibility = View.VISIBLE
+            engine.start()
+            wedgeInput.requestFocus()
+            resultView.text = "Scan-Engine bereit."
+        }
+    }
+
+    // ------------------------------------------------------------ Scan-Engine
+
+    private fun showEngineScan(s: EngineScan) {
+        val sb = StringBuilder()
+        sb.appendLine("Quelle: Scan-Engine (${s.source})")
+        sb.appendLine("Typ: ${s.type}")
+        sb.appendLine("Invertiert: " + when (s.inverted) {
+            true -> "JA (hell auf dunkel)"
+            false -> "nein (dunkel auf hell)"
+            null -> "unbekannt" + if (engine.isZebra) " – »Invertierung prüfen« nutzen" else
+                " – Scan-Engine meldet das nicht, dafür Kamera-Modus nutzen"
+        })
+        s.rawType?.takeIf { it.isNotBlank() }?.let { sb.appendLine("Roh-Kennung: $it") }
+        sb.appendLine("Länge: ${s.data.length} Zeichen")
+        sb.appendLine()
+        sb.appendLine("Inhalt:")
+        sb.append(s.data)
+        resultView.text = sb.toString()
+        resultView.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+    }
+
+    private fun handleWedge(raw: String) {
+        val text = raw.trim()
+        if (text.isEmpty()) return
+        val aim = if (text.length >= 3 && text[0] == ']') text.substring(0, 3) else null
+        val data = if (aim != null) text.substring(3) else text
+        val type = Symbology.fromAim(aim)
+            ?: "unbekannt (im Scanner »AIM-Code-ID als Präfix« aktivieren)"
+        showEngineScan(EngineScan("Tastatur", type, data, aim?.let { "AIM $it" }, null))
+    }
+
+    // ----------------------------------------------------------------- Kamera
 
     private fun startCamera() {
         val future = ProcessCameraProvider.getInstance(this)
         future.addListener({
             val provider = future.get()
+            cameraProvider = provider
+            if (!useCamera) return@addListener
             val preview = Preview.Builder().build().also {
                 it.surfaceProvider = previewView.surfaceProvider
             }
@@ -87,7 +204,7 @@ class MainActivity : AppCompatActivity() {
     private fun analyzeFrame(image: ImageProxy) {
         try {
             if (paused) return
-            val plane = image.planes[0]              // Y-Ebene = Helligkeit
+            val plane = image.planes[0]
             val w = image.width
             val h = image.height
             val rowStride = plane.rowStride
@@ -97,17 +214,16 @@ class MainActivity : AppCompatActivity() {
                 buf.position(row * rowStride)
                 buf.get(y, row * w, w)
             }
-            // Kamerabild ins Hochformat drehen, damit es zur Vorschau passt
             val rot = image.imageInfo.rotationDegrees
             val (data, dw, dh) = rotate(y, w, h, rot)
             val source = PlanarYUVLuminanceSource(data, dw, dh, 0, 0, dw, dh, false)
             val a = BarcodeDecoder.analyze(source) ?: return
-            val text = BarcodeDecoder.toText(a)
+            val text = "Quelle: Kamera\n" + BarcodeDecoder.toText(a)
             if (text != lastText) {
                 lastText = text
                 runOnUiThread {
                     resultView.text = text
-                    previewView.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+                    previewView.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
                 }
             }
         } finally {
@@ -136,13 +252,10 @@ class MainActivity : AppCompatActivity() {
                 val px = IntArray(bmp.width * bmp.height)
                 bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
                 val src = RGBLuminanceSource(bmp.width, bmp.height, px)
-                BarcodeDecoder.analyze(src)?.let { "📷 Aus Bild:\n" + BarcodeDecoder.toText(it) }
+                BarcodeDecoder.analyze(src)?.let { "Quelle: Bild\n" + BarcodeDecoder.toText(it) }
                     ?: "Im Bild wurde kein Barcode gefunden."
             }
-            runOnUiThread {
-                resultView.text = msg
-                Toast.makeText(this, "Tippe auf »Weiter« für die Kamera", Toast.LENGTH_SHORT).show()
-            }
+            runOnUiThread { resultView.text = msg }
         }
     }
 
