@@ -162,16 +162,14 @@ class MainActivity : AppCompatActivity() {
                 " – Scan-Engine meldet das nicht, dafür Kamera-Modus nutzen"
         })
         s.rawType?.takeIf { it.isNotBlank() }?.let { sb.appendLine("Roh-Kennung: $it") }
-        sb.appendLine("Länge: ${s.data.length} Zeichen")
-        sb.appendLine()
-        sb.appendLine("Inhalt:")
-        sb.append(s.data)
+        sb.append(ControlChars.block(s.data))
+        if (s.source == "Tastatur") sb.append("\n\nHinweis: Im Tastatur-Modus gehen Steuerzeichen oft verloren.")
         resultView.text = sb.toString()
         resultView.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
     }
 
     private fun handleWedge(raw: String) {
-        val text = raw.trim()
+        val text = raw.trimEnd('\r', '\n')
         if (text.isEmpty()) return
         val aim = if (text.length >= 3 && text[0] == ']') text.substring(0, 3) else null
         val data = if (aim != null) text.substring(3) else text

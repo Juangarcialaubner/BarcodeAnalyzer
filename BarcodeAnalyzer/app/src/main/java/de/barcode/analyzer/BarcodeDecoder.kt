@@ -98,10 +98,7 @@ object BarcodeDecoder {
         md?.get(ResultMetadataType.ERROR_CORRECTION_LEVEL)?.let { sb.appendLine("Fehlerkorrektur: $it") }
         md?.get(ResultMetadataType.POSSIBLE_COUNTRY)?.let { sb.appendLine("Land (GS1-Präfix): $it") }
         md?.get(ResultMetadataType.UPC_EAN_EXTENSION)?.let { sb.appendLine("Zusatzcode: $it") }
-        sb.appendLine("Länge: ${r.text.length} Zeichen")
-        sb.appendLine()
-        sb.appendLine("Inhalt:")
-        sb.append(r.text)
+        sb.append(ControlChars.block(r.text))
         return sb.toString()
     }
 }
