@@ -163,6 +163,9 @@ class MainActivity : AppCompatActivity() {
         })
         s.rawType?.takeIf { it.isNotBlank() }?.let { sb.appendLine("Roh-Kennung: $it") }
         sb.append(ControlChars.block(s.data))
+        val gs1 = s.type.contains("GS1") || Gs1.isGs1Aim(s.rawType?.removePrefix("AIM ")?.take(3))
+        if (gs1) sb.append(Gs1.block(s.data))
+        else if (Gs1.looksLike(s.data)) sb.append(Gs1.block(s.data, guessed = true))
         if (s.source == "Tastatur") sb.append("\n\nHinweis: Im Tastatur-Modus gehen Steuerzeichen oft verloren.")
         resultView.text = sb.toString()
         resultView.performHapticFeedback(HapticFeedbackConstants.CONFIRM)

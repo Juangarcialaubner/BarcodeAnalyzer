@@ -90,7 +90,16 @@ object BarcodeDecoder {
     fun toText(a: Analysis): String {
         val r = a.result
         val sb = StringBuilder()
-        sb.appendLine("Typ: ${describeFormat(r.barcodeFormat)}")
+        val sym = r.resultMetadata?.get(ResultMetadataType.SYMBOLOGY_IDENTIFIER) as? String
+        val gs1 = Gs1.isGs1Aim(sym) ||
+            r.barcodeFormat == BarcodeFormat.RSS_14 || r.barcodeFormat == BarcodeFormat.RSS_EXPANDED
+        val type = when {
+            r.barcodeFormat == BarcodeFormat.CODE_128 && gs1 -> "GS1-128 (Code 128 mit FNC1, 1D)"
+            r.barcodeFormat == BarcodeFormat.DATA_MATRIX && gs1 -> "GS1 Data Matrix (2D)"
+            r.barcodeFormat == BarcodeFormat.QR_CODE && gs1 -> "GS1 QR-Code (2D)"
+            else -> describeFormat(r.barcodeFormat)
+        }
+        sb.appendLine("Typ: $type")
         sb.appendLine("Invertiert: ${if (a.inverted) "JA (hell auf dunkel)" else "nein (dunkel auf hell)"}")
         sb.appendLine("Ausrichtung: ${if (a.rotated) "quer/gedreht" else "normal"}")
         val md = r.resultMetadata
@@ -99,6 +108,8 @@ object BarcodeDecoder {
         md?.get(ResultMetadataType.POSSIBLE_COUNTRY)?.let { sb.appendLine("Land (GS1-Präfix): $it") }
         md?.get(ResultMetadataType.UPC_EAN_EXTENSION)?.let { sb.appendLine("Zusatzcode: $it") }
         sb.append(ControlChars.block(r.text))
+        if (gs1) sb.append(Gs1.block(r.text))
+        else if (Gs1.looksLike(r.text)) sb.append(Gs1.block(r.text, guessed = true))
         return sb.toString()
     }
 }

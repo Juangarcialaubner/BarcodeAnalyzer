@@ -70,7 +70,7 @@ object Symbology {
         "D" -> "EAN-8 (1D, Handel)"
         "c" -> "UPC-A (1D, Handel)"
         "E" -> "UPC-E (1D, Handel)"
-        "j" -> "Code 128 / GS1-128 (1D)"
+        "j" -> "Code 128 (1D)"
         "I" -> "GS1-128 (1D)"
         "b" -> "Code 39 (1D)"
         "i" -> "Code 93 (1D)"
